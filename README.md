@@ -17,7 +17,7 @@ The frequency value updates dynamically based on actual CPU clock speed (useful 
 ## Installation
 
 ```bash
-wget https://raw.githubusercontent.com/Qauttrolab/pve-cpufreq-patch/main/pve-cpufreq-patch.sh
+wget https://raw.githubusercontent.com/<user>/pve-cpufreq-patch/main/pve-cpufreq-patch.sh
 bash pve-cpufreq-patch.sh
 ```
 

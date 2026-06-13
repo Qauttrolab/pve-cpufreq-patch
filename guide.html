@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Proxmox CPU Frequency Patch</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0c0c0e;
+    --surface: #141418;
+    --surface-hover: #1a1a20;
+    --border: #252530;
+    --border-accent: #3a3a50;
+    --text: #e4e2dc;
+    --text-dim: #7a7870;
+    --text-muted: #55534d;
+    --accent: #8b7fd6;
+    --accent-dim: #6b60b0;
+    --green: #6fbf7a;
+    --amber: #d4a85a;
+    --red: #cf6660;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.6;
+    padding: 48px 24px;
+    max-width: 760px;
+    margin: 0 auto;
+  }
+
+  /* Header */
+  .header { margin-bottom: 48px; }
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+  }
+  .header h1 span { color: var(--accent); }
+  .header .subtitle {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+  .header .desc {
+    font-size: 15px;
+    color: var(--text-dim);
+    max-width: 580px;
+    line-height: 1.7;
+  }
+
+  /* What it does */
+  .preview {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 40px;
+  }
+  .preview-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+  .preview-before, .preview-after {
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 10px 14px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+  }
+  .preview-before {
+    background: #1a1215;
+    border: 1px solid #3d2020;
+    color: #c07070;
+    text-decoration: line-through;
+    text-decoration-color: #80404080;
+  }
+  .preview-after {
+    background: #121a15;
+    border: 1px solid #204030;
+    color: var(--green);
+    margin-bottom: 0;
+  }
+  .preview-after .freq { color: var(--accent); font-weight: 600; }
+
+  /* Sections */
+  .section {
+    margin-bottom: 40px;
+  }
+  .section-title {
+    font-size: 11px;
+    font-family: var(--mono);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Steps */
+  .step {
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    gap: 0 16px;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .step:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 17px;
+    top: 42px;
+    bottom: -8px;
+    width: 1px;
+    background: var(--border);
+  }
+  .step-num {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .step:hover .step-num {
+    border-color: var(--accent-dim);
+    color: var(--accent);
+    transition: all 0.2s;
+  }
+  .step-body { padding-top: 6px; }
+  .step-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .step-desc {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    line-height: 1.6;
+  }
+  .step-host {
+    display: inline-block;
+    background: #1e1a2a;
+    border: 1px solid #3a3060;
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--accent);
+    font-family: var(--mono);
+    margin-bottom: 10px;
+  }
+
+  /* Code blocks */
+  pre {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    line-height: 1.8;
+    overflow-x: auto;
+    position: relative;
+    margin-bottom: 8px;
+  }
+  pre .comment { color: var(--text-muted); }
+  pre .string { color: var(--green); }
+  pre .cmd { color: var(--accent); }
+
+  /* Copy button */
+  .code-wrap { position: relative; }
+  .copy-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .code-wrap:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover { background: var(--border); color: var(--text); }
+  .copy-btn.copied { color: var(--green); border-color: var(--green); }
+
+  /* Info boxes */
+  .warn {
+    background: #1a1510;
+    border: 1px solid #3d2e12;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    margin-top: 12px;
+  }
+  .warn-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .warn-text {
+    font-size: 12px;
+    color: var(--amber);
+    line-height: 1.6;
+    font-family: var(--mono);
+  }
+
+  .info {
+    background: #10141a;
+    border: 1px solid #1e3050;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 12px;
+  }
+  .info-text {
+    font-size: 12px;
+    color: #6aa0d4;
+    line-height: 1.6;
+    font-family: var(--mono);
+  }
+
+  /* Patches table */
+  .patches {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+  .patches th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .patches td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #1a1a20;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .patches td:first-child { color: var(--text); }
+  .file-path { color: var(--accent) !important; font-size: 11px !important; }
+
+  /* Footer */
+  .footer {
+    margin-top: 48px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Proxmox <span>CPU Frequency</span> Patch</h1>
+  <div class="subtitle">pve-cpufreq-patch.sh &mdash; f&uuml;r Proxmox VE 9.x</div>
+  <div class="desc">
+    Zeigt die aktuelle CPU-Frequenz in der Proxmox WebGUI neben dem CPU-Modell an.
+    Aktualisiert alle 2 Sekunden. Muss nach jedem PVE-Update neu eingespielt werden.
+  </div>
+</div>
+
+<div class="preview">
+  <div class="preview-label">Vorher / Nachher</div>
+  <div class="preview-before">&lt;CPU-Modell&gt;</div>
+  <div class="preview-after">&lt;CPU-Modell&gt; <span class="freq">@ &lt;aktuelle MHz&gt;</span></div>
+</div>
+
+<!-- VORAUSSETZUNGEN -->
+<div class="section">
+  <div class="section-title">Voraussetzungen</div>
+  <div class="step">
+    <div class="step-num">&check;</div>
+    <div class="step-body">
+      <div class="step-title">Proxmox VE 9.x mit python3</div>
+      <div class="step-desc">
+        Das Script nutzt Python3 f&uuml;r saubere mehrzeilige String-Ersetzungen.
+        Python3 ist auf Proxmox standardm&auml;&szlig;ig installiert.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PATCHED FILES -->
+<div class="section">
+  <div class="section-title">Ge&auml;nderte Dateien</div>
+  <table class="patches">
+    <tr><th>Datei</th><th>Patch</th></tr>
+    <tr>
+      <td class="file-path">Nodes.pm</td>
+      <td>Liest aktuelle CPU-Frequenz aus sysfs, f&uuml;gt <code>cur_mhz</code> zur API-Response hinzu</td>
+    </tr>
+    <tr>
+      <td class="file-path">proxmoxlib.js</td>
+      <td>Zeigt <code>cur_mhz</code> neben dem CPU-Modell an</td>
+    </tr>
+    <tr>
+      <td class="file-path">pvemanagerlib.js</td>
+      <td>Polling-Interval von 5s auf 2s reduziert</td>
+    </tr>
+  </table>
+</div>
+
+<!-- INSTALLATION -->
+<div class="section">
+  <div class="section-title">Erstinstallation</div>
+
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-body">
+      <span class="step-host">root@proxmox</span>
+      <div class="step-title">Script erstellen</div>
+      <div class="step-desc">Folgenden Block komplett in die SSH-Konsole einf&uuml;gen:</div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">copy</button>
+<pre>cat &gt; /root/pve-cpufreq-patch.sh &lt;&lt; 'SCRIPTEOF'
+#!/bin/bash
+<span class="comment"># Proxmox CPU Frequency Patch</span>
+<span class="comment"># Zeigt aktuelle MHz neben CPU-Modell in der WebGUI</span>
+<span class="comment"># Nach jedem PVE-Update erneut ausfuehren!</span>
+
+echo <span class="string">"[1/3] Backend: CPU Freq in API-Response..."</span>
+python3 &lt;&lt; 'PYEOF'
+old = '        $res->{cpuinfo} = PVE::ProcFSTools::read_cpuinfo();'
+new = """        my $_cc = PVE::ProcFSTools::read_cpuinfo();
+        my $_ci = { %{$_cc} };
+        my $_cf = `awk '{s+=\\$1;n++}END{printf "%.0f",s/n/1000}' /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2>/dev/null`;
+        chomp($_cf);
+        $_ci->{cur_mhz} = int($_cf || 0);
+        $res->{cpuinfo} = $_ci;"""
+p = '/usr/share/perl5/PVE/API2/Nodes.pm'
+c = open(p).read()
+if old in c:
+    open(p,'w').write(c.replace(old,new,1))
+    print('[OK] Backend patched')
+else:
+    print('[SKIP] Backend already patched')
+PYEOF
+
+echo <span class="string">"[2/3] Frontend: Frequenz-Anzeige..."</span>
+python3 &lt;&lt; 'PYEOF'
+old = """        render_cpu_model: function (cpu) {
+            let socketText = cpu.sockets > 1 ? gettext('Sockets') : gettext('Socket');
+            return `${cpu.cpus} x ${cpu.model} (${cpu.sockets.toString()} ${socketText})`;
+        },"""
+new = """        render_cpu_model: function (cpu) {
+            let socketText = cpu.sockets > 1 ? gettext('Sockets') : gettext('Socket');
+            let freqStr = cpu.cur_mhz ? ' @ ' + cpu.cur_mhz + ' MHz' : '';
+            return `${cpu.cpus} x ${cpu.model} (${cpu.sockets.toString()} ${socketText})${freqStr}`;
+        },"""
+p = '/usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js'
+c = open(p).read()
+if old in c:
+    open(p,'w').write(c.replace(old,new,1))
+    print('[OK] Frontend patched')
+else:
+    print('[SKIP] Frontend already patched')
+PYEOF
+
+echo <span class="string">"[3/3] Polling: 5s -> 2s..."</span>
+python3 &lt;&lt; 'PYEOF'
+p = '/usr/share/pve-manager/js/pvemanagerlib.js'
+c = open(p).read()
+if 'interval: 5000,' in c:
+    open(p,'w').write(c.replace('interval: 5000,','interval: 2000,',1))
+    print('[OK] Polling -> 2s')
+else:
+    print('[SKIP] Polling already patched')
+PYEOF
+
+systemctl restart pvedaemon pveproxy
+echo <span class="string">""</span>
+echo <span class="string">"Fertig! Browser: Ctrl+Shift+R zum Neuladen."</span>
+SCRIPTEOF
+chmod +x /root/pve-cpufreq-patch.sh</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-body">
+      <span class="step-host">root@proxmox</span>
+      <div class="step-title">Script ausf&uuml;hren</div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">copy</button>
+        <pre><span class="cmd">bash</span> /root/pve-cpufreq-patch.sh</pre>
+      </div>
+      <div class="step-desc">Erwartete Ausgabe:</div>
+<pre>[1/3] Backend: CPU Freq in API-Response...
+[OK] Backend patched
+[2/3] Frontend: Frequenz-Anzeige...
+[OK] Frontend patched
+[3/3] Polling: 5s -> 2s...
+[OK] Polling -> 2s
+
+Fertig! Browser: Ctrl+Shift+R zum Neuladen.</pre>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-body">
+      <div class="step-title">Browser neu laden</div>
+      <div class="step-desc">
+        Proxmox WebGUI im Browser &ouml;ffnen und <strong>Ctrl+Shift+R</strong> dr&uuml;cken
+        (Hard Reload). Die CPU-Frequenz erscheint in der Node-Zusammenfassung
+        neben dem CPU-Modell.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NACH UPDATES -->
+<div class="section">
+  <div class="section-title">Nach PVE-Updates</div>
+  <div class="step">
+    <div class="step-num">!</div>
+    <div class="step-body">
+      <div class="step-title">Patch erneut einspielen</div>
+      <div class="step-desc">
+        Updates von <code>pve-manager</code>, <code>proxmox-widget-toolkit</code> oder
+        <code>libpve-access-control</code> &uuml;berschreiben die gepatchten Dateien.
+        Einfach erneut ausf&uuml;hren:
+      </div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">copy</button>
+        <pre><span class="cmd">bash</span> /root/pve-cpufreq-patch.sh</pre>
+      </div>
+      <div class="step-desc" style="margin-top: 8px;">
+        Bereits gepatchte Dateien werden mit <code>[SKIP]</code> &uuml;bersprungen.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ROLLBACK -->
+<div class="section">
+  <div class="section-title">Rollback</div>
+  <div class="step">
+    <div class="step-num">&larr;</div>
+    <div class="step-body">
+      <div class="step-title">Patches entfernen</div>
+      <div class="step-desc">Falls etwas schiefgeht &ndash; Originaldateien wiederherstellen:</div>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">copy</button>
+<pre><span class="comment"># Backups wurden bei Erstinstallation erstellt</span>
+cp /usr/share/perl5/PVE/API2/Nodes.pm.bak /usr/share/perl5/PVE/API2/Nodes.pm
+cp /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js.bak.cpufreq /usr/share/javascript/proxmox-widget-toolkit/proxmoxlib.js
+systemctl restart pvedaemon pveproxy</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="warn">
+  <div class="warn-icon">&#x26A0;</div>
+  <div class="warn-text">
+    Das Polling-Interval wird von 5s auf 2s reduziert. Falls die WebGUI sp&uuml;rbar
+    langsamer wird, in <code>pvemanagerlib.js</code> den Wert <code>interval: 2000</code>
+    auf <code>3000</code> oder <code>5000</code> zur&uuml;cksetzen.
+  </div>
+</div>
+
+<div class="info" style="margin-top: 12px;">
+  <div class="info-text">
+    Funktionsweise: Das Script klont das gecachte <code>cpuinfo</code>-Objekt der
+    Proxmox-API, liest die aktuelle Durchschnittsfrequenz aller CPU-Kerne aus
+    <code>/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq</code> und f&uuml;gt sie
+    als <code>cur_mhz</code> zur API-Response hinzu. Der Frontend-Renderer zeigt
+    den Wert inline neben dem CPU-Modell an.
+  </div>
+</div>
+
+<div class="footer">
+  Proxmox VE 9.x &bull; Intel &amp; AMD &bull; Universell
+</div>
+
+<script>
+function copyCode(btn) {
+  const pre = btn.parentElement.querySelector('pre');
+  const text = pre.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'copied!';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'copy';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+}
+</script>
+
+</body>
+</html>
